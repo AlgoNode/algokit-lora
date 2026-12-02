@@ -21,16 +21,10 @@ const hostSuffixes = (import.meta.env.VITE_NODELY_TURNSTILE_HOSTS || '.nodely.io
   .filter(Boolean)
 
 let currentToken: string | undefined
-const listeners = new Set<() => void>()
 
 export const isNodelyTurnstileEnabled = () => !!sitekey
 
 export const getNodelyTurnstileToken = () => currentToken
-
-export const onNodelyTurnstileTokenChange = (fn: () => void) => {
-  listeners.add(fn)
-  return () => listeners.delete(fn)
-}
 
 export const isNodelyTurnstileHost = (server: string) => {
   try {
@@ -52,11 +46,9 @@ export const initNodelyTurnstile = () => {
   script.onload = () => {
     const api = window.nodelyTurnstile
     if (!api) return
+    // Called with every new token, or null when none could be had; replays a token already held
     api.onToken((token) => {
-      const next = token || undefined
-      if (next === currentToken) return
-      currentToken = next
-      listeners.forEach((fn) => fn())
+      currentToken = token || undefined
     })
     // ready() never rejects; nothing to do with its result beyond letting the snippet start
     void api.ready()

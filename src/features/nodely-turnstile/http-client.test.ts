@@ -1,0 +1,62 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const server = 'https://mainnet-api.4160.nodely.io'
+
+// Loads fresh copies of the modules with the sitekey set and a fake snippet that issues `token`
+const load = async (sitekey: string | undefined, token: string | null) => {
+  vi.stubEnv('VITE_NODELY_TURNSTILE_SITEKEY', sitekey ?? '')
+  vi.resetModules()
+  const turnstile = await import('.')
+  window.nodelyTurnstile = { ready: () => Promise.resolve(token), onToken: (fn) => fn(token) }
+  turnstile.initNodelyTurnstile()
+  const script = document.head.querySelector<HTMLScriptElement>('script[data-sitekey]')
+  script?.onload?.(new Event('load'))
+  const { NodelyTurnstileHttpClient } = await import('./http-client')
+  const { usesNodelyTurnstile } = await import('@/features/common/data/algo-client')
+  return { NodelyTurnstileHttpClient, usesNodelyTurnstile, script }
+}
+
+describe('nodely turnstile wiring', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  const sentHeaders = () => fetchMock.mock.calls[0][1].headers as Record<string, string>
+
+  beforeEach(() => {
+    fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    document.head.querySelectorAll('script[data-sitekey]').forEach((s) => s.remove())
+    delete window.nodelyTurnstile
+  })
+
+  it('loads the snippet with the sitekey and sends the token on every request', async () => {
+    const { NodelyTurnstileHttpClient, script } = await load('site-key', 'jwt-1')
+    expect(script?.dataset.sitekey).toBe('site-key')
+    await new NodelyTurnstileHttpClient({}, server, 443).get('/v2/status')
+    expect(sentHeaders()['X-Nodely-Turnstile']).toBe('jwt-1')
+    expect(sentHeaders()['X-Algo-API-Token']).toBeUndefined()
+  })
+
+  it('sends no header without a token', async () => {
+    const { NodelyTurnstileHttpClient } = await load('site-key', null)
+    await new NodelyTurnstileHttpClient({}, server, 443).get('/v2/status')
+    expect(sentHeaders()['X-Nodely-Turnstile']).toBeUndefined()
+  })
+
+  it('applies only to nodely hosts without an API token', async () => {
+    const { usesNodelyTurnstile } = await load('site-key', 'jwt-1')
+    expect(usesNodelyTurnstile({ server })).toBe(true)
+    expect(usesNodelyTurnstile({ server, token: '' })).toBe(true)
+    expect(usesNodelyTurnstile({ server, token: 'secret' })).toBe(false)
+    expect(usesNodelyTurnstile({ server, token: { 'X-Algo-API-Token': 'x' } })).toBe(false)
+    expect(usesNodelyTurnstile({ server: 'https://mainnet-api.algonode.cloud' })).toBe(false)
+  })
+
+  it('is off and loads nothing when the sitekey is unset', async () => {
+    const { usesNodelyTurnstile, script } = await load(undefined, 'jwt-1')
+    expect(script).toBeNull()
+    expect(usesNodelyTurnstile({ server })).toBe(false)
+  })
+})
