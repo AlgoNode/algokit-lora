@@ -38,9 +38,15 @@ describe('nodely turnstile wiring', () => {
   it('loads the snippet with the sitekey and sends the token on every request', async () => {
     const { NodelyTurnstileHttpClient, script } = await load('site-key', 'jwt-1')
     expect(script?.dataset.sitekey).toBe('site-key')
-    await new NodelyTurnstileHttpClient({}, server, 443).get('/v2/status')
-    expect(sentHeaders()['X-AND-Token']).toBe('jwt-1')
-    expect(sentHeaders()['X-Algo-API-Token']).toBeUndefined()
+    await new NodelyTurnstileHttpClient('X-Algo-API-Token', server, 443).get('/v2/status')
+    expect(sentHeaders()['X-Algo-API-Token']).toBe('jwt-1')
+    expect(sentHeaders()['X-AND-Token']).toBeUndefined()
+  })
+
+  it('uses the indexer token header for indexer clients', async () => {
+    const { NodelyTurnstileHttpClient } = await load('site-key', 'jwt-1')
+    await new NodelyTurnstileHttpClient('X-Indexer-API-Token', 'https://mainnet-idx.4160.nodely.io', 443).get('/health')
+    expect(sentHeaders()['X-Indexer-API-Token']).toBe('jwt-1')
   })
 
   it('renews once and retries on an edge 401 for the token', async () => {
@@ -48,22 +54,22 @@ describe('nodely turnstile wiring', () => {
       .mockResolvedValueOnce(new Response('{}', { status: 401, headers: { 'X-Nodely-Token-Error': 'expired' } }))
       .mockResolvedValueOnce(new Response('{}', { status: 200 }))
     const { NodelyTurnstileHttpClient } = await load('site-key', 'jwt-old', 'jwt-new')
-    await new NodelyTurnstileHttpClient({}, server, 443).get('/v2/status')
+    await new NodelyTurnstileHttpClient('X-Algo-API-Token', server, 443).get('/v2/status')
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect((fetchMock.mock.calls[1][1].headers as Record<string, string>)['X-AND-Token']).toBe('jwt-new')
+    expect((fetchMock.mock.calls[1][1].headers as Record<string, string>)['X-Algo-API-Token']).toBe('jwt-new')
   })
 
   it('does not retry a plain 401', async () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 401 }))
     const { NodelyTurnstileHttpClient } = await load('site-key', 'jwt-old', 'jwt-new')
-    await expect(new NodelyTurnstileHttpClient({}, server, 443).get('/v2/status')).rejects.toThrow()
+    await expect(new NodelyTurnstileHttpClient('X-Algo-API-Token', server, 443).get('/v2/status')).rejects.toThrow()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('sends no header without a token', async () => {
     const { NodelyTurnstileHttpClient } = await load('site-key', null)
-    await new NodelyTurnstileHttpClient({}, server, 443).get('/v2/status')
-    expect(sentHeaders()['X-AND-Token']).toBeUndefined()
+    await new NodelyTurnstileHttpClient('X-Algo-API-Token', server, 443).get('/v2/status')
+    expect(Object.keys(sentHeaders()).filter((h) => /token/i.test(h))).toEqual([])
   })
 
   it('applies only to nodely hosts without an API token', async () => {

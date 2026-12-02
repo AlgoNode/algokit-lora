@@ -7,7 +7,7 @@ import { localnetId, NetworkConfig, NetworkConfigWithId } from '@/features/netwo
 import { ClientManager } from '@algorandfoundation/algokit-utils/types/client-manager'
 import { AlgoClientConfig } from '@algorandfoundation/algokit-utils/types/network-client'
 import { isNodelyTurnstileEnabled, isNodelyTurnstileHost } from '@/features/nodely-turnstile'
-import { NodelyTurnstileHttpClient } from '@/features/nodely-turnstile/http-client'
+import { algodTokenHeader, indexerTokenHeader, NodelyTurnstileHttpClient } from '@/features/nodely-turnstile/http-client'
 
 Config.configure({
   logger: Config.getLogger(true),
@@ -20,19 +20,18 @@ const shouldCreateKmdClient = (config: NetworkConfig) => {
 const hasApiToken = (token: AlgoClientConfig['token']) =>
   typeof token === 'string' ? token.length > 0 : !!token && Object.keys(token).length > 0
 
-// Nodely edges get the Turnstile token on every request when enabled. A real API token wins,
-// since token traffic skips the Turnstile path; no API token header is sent alongside the JWT.
+// On Nodely edges the API JWT takes the place of an unset SDK token. A real API token wins, unchanged.
 export const usesNodelyTurnstile = (config: AlgoClientConfig) =>
   isNodelyTurnstileEnabled() && !hasApiToken(config.token) && isNodelyTurnstileHost(config.server)
 
 const getIndexerClient = (config: AlgoClientConfig) =>
   usesNodelyTurnstile(config)
-    ? new algosdk.Indexer(new NodelyTurnstileHttpClient({}, config.server, config.port))
+    ? new algosdk.Indexer(new NodelyTurnstileHttpClient(indexerTokenHeader, config.server, config.port))
     : ClientManager.getIndexerClient(config)
 
 const getAlgodClient = (config: AlgoClientConfig) =>
   usesNodelyTurnstile(config)
-    ? new algosdk.Algodv2(new NodelyTurnstileHttpClient({}, config.server, config.port), config.server)
+    ? new algosdk.Algodv2(new NodelyTurnstileHttpClient(algodTokenHeader, config.server, config.port), config.server)
     : ClientManager.getAlgodClient(config)
 
 // Init the network config from local storage

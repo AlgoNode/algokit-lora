@@ -1,5 +1,5 @@
 // Nodely API JWT from the edge Turnstile exchange (contract: nodely-portal B063).
-// Sent as X-AND-Token, which the edges already allow in CORS.
+// Sent in place of the SDK token (X-Algo-API-Token / X-Indexer-API-Token); the edges verify JWT-shaped values.
 // Off unless VITE_NODELY_TURNSTILE_SITEKEY is set. The token lives in memory only.
 
 type NodelyTurnstile = {
@@ -15,7 +15,6 @@ declare global {
   }
 }
 
-export const nodelyTurnstileHeader = 'X-AND-Token'
 const snippetUrl = import.meta.env.VITE_NODELY_TURNSTILE_SNIPPET_URL || 'https://portal.nodely.io/turnstile/v1/nodely-turnstile.js'
 const sitekey = import.meta.env.VITE_NODELY_TURNSTILE_SITEKEY
 const hostSuffixes = (import.meta.env.VITE_NODELY_TURNSTILE_HOSTS || '.nodely.io')
