@@ -1,6 +1,6 @@
 import { AlgoHttpClientWithRetry } from '@algorandfoundation/algokit-utils/types/algo-http-client-with-retry'
 import type { BaseHTTPClientResponse, Query } from 'algosdk/client'
-import { getNodelyTurnstileToken, renewNodelyTurnstileToken } from '.'
+import { getNodelyAuthToken, renewNodelyAuthToken } from '.'
 
 export const algodTokenHeader = 'X-Algo-API-Token'
 export const indexerTokenHeader = 'X-Indexer-API-Token'
@@ -15,7 +15,7 @@ const isTokenRejection = (error: unknown) => {
 
 // Sends the current Nodely API JWT as the SDK token (read per request, so clients never need rebuilding
 // on renewal); no token header at all when there is none. On an edge 401 for the token it renews once and retries.
-export class NodelyTurnstileHttpClient extends AlgoHttpClientWithRetry {
+export class NodelyAuthHttpClient extends AlgoHttpClientWithRetry {
   constructor(
     private readonly tokenHeaderName: string,
     baseServer: string,
@@ -25,16 +25,16 @@ export class NodelyTurnstileHttpClient extends AlgoHttpClientWithRetry {
   }
 
   private withToken(requestHeaders?: Record<string, string>) {
-    const jwt = getNodelyTurnstileToken()
+    const jwt = getNodelyAuthToken()
     return jwt ? { ...(requestHeaders ?? {}), [this.tokenHeaderName]: jwt } : requestHeaders
   }
 
   private async send(call: (headers?: Record<string, string>) => Promise<BaseHTTPClientResponse>, requestHeaders?: Record<string, string>) {
-    const sentToken = getNodelyTurnstileToken()
+    const sentToken = getNodelyAuthToken()
     try {
       return await call(this.withToken(requestHeaders))
     } catch (error) {
-      if (!sentToken || !isTokenRejection(error) || !(await renewNodelyTurnstileToken())) throw error
+      if (!sentToken || !isTokenRejection(error) || !(await renewNodelyAuthToken())) throw error
       return call(this.withToken(requestHeaders))
     }
   }

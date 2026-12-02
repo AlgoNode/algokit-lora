@@ -2,9 +2,9 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
-import { initNodelyTurnstile } from './features/nodely-turnstile'
+import { initNodelyAuth } from './features/nodely-auth'
 
-initNodelyTurnstile()
+initNodelyAuth()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

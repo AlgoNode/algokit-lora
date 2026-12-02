@@ -14,9 +14,9 @@ interface ImportMetaEnv {
   readonly VITE_CUSTOM_NETWORK_INDEXER_URL?: string
   readonly VITE_CUSTOM_NETWORK_INDEXER_TOKEN?: string
   readonly VITE_DEFAULT_NETWORK_ID?: string
-  readonly VITE_NODELY_TURNSTILE_SITEKEY?: string
-  readonly VITE_NODELY_TURNSTILE_SNIPPET_URL?: string
-  readonly VITE_NODELY_TURNSTILE_HOSTS?: string
+  readonly VITE_NODELY_AUTH_SITEKEY?: string
+  readonly VITE_NODELY_AUTH_SNIPPET_URL?: string
+  readonly VITE_NODELY_AUTH_HOSTS?: string
 }
 
 interface ImportMeta {

@@ -1,46 +1,50 @@
-// Nodely API JWT from the edge Turnstile exchange (contract: nodely-portal B063).
+// Nodely API JWT (contract: nodely-portal B063 v1), minted from a Turnstile check by the portal snippet.
 // Sent in place of the SDK token (X-Algo-API-Token / X-Indexer-API-Token); the edges verify JWT-shaped values.
-// Off unless VITE_NODELY_TURNSTILE_SITEKEY is set. The token lives in memory only.
+// Off unless VITE_NODELY_AUTH_SITEKEY is set. The token lives in memory only.
 
-type NodelyTurnstile = {
-  ready: () => Promise<unknown>
-  onToken: (fn: (token: string | undefined | null) => void) => void
-  // Not in every snippet version yet: a promise of a fresh token
-  renew?: () => Promise<string | null | undefined>
+// window.nodelyAuth from https://portal.nodely.io/auth/v1/nodely-auth.js
+export type NodelyAuth = {
+  ready: () => Promise<void>
+  token: () => string | null
+  onToken: (fn: (jwt: string | null) => void) => () => void
+  renew: () => Promise<string | null>
+  headers: () => Record<string, string>
+  fetch: typeof fetch
 }
 
 declare global {
   interface Window {
-    nodelyTurnstile?: NodelyTurnstile
+    nodelyAuth?: NodelyAuth
   }
 }
 
-const snippetUrl = import.meta.env.VITE_NODELY_TURNSTILE_SNIPPET_URL || 'https://portal.nodely.io/turnstile/v1/nodely-turnstile.js'
-const sitekey = import.meta.env.VITE_NODELY_TURNSTILE_SITEKEY
-const hostSuffixes = (import.meta.env.VITE_NODELY_TURNSTILE_HOSTS || '.nodely.io')
+const snippetUrl = import.meta.env.VITE_NODELY_AUTH_SNIPPET_URL || 'https://portal.nodely.io/auth/v1/nodely-auth.js'
+const sitekey = import.meta.env.VITE_NODELY_AUTH_SITEKEY
+const hostSuffixes = (import.meta.env.VITE_NODELY_AUTH_HOSTS || '.nodely.io')
   .split(',')
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean)
 
 let currentToken: string | undefined
 
-export const isNodelyTurnstileEnabled = () => !!sitekey
+export const isNodelyAuthEnabled = () => !!sitekey
 
-export const getNodelyTurnstileToken = () => currentToken
+export const getNodelyAuthToken = () => currentToken
 
 // Fresh token after an edge 401; false when the snippet can't renew
-export const renewNodelyTurnstileToken = async () => {
-  const renew = typeof window !== 'undefined' ? window.nodelyTurnstile?.renew : undefined
-  if (!renew) return false
+export const renewNodelyAuthToken = async () => {
+  const api = typeof window !== 'undefined' ? window.nodelyAuth : undefined
+  if (typeof api?.renew !== 'function') return false
   try {
-    currentToken = (await renew()) || undefined
+    // Concurrent calls share one in-flight renewal in the snippet
+    currentToken = (await api.renew()) || undefined
   } catch {
     currentToken = undefined
   }
   return !!currentToken
 }
 
-export const isNodelyTurnstileHost = (server: string) => {
+export const isNodelyAuthHost = (server: string) => {
   try {
     const host = new URL(server).hostname.toLowerCase()
     return hostSuffixes.some((suffix) => (suffix.startsWith('.') ? host.endsWith(suffix) : host === suffix))
@@ -50,7 +54,7 @@ export const isNodelyTurnstileHost = (server: string) => {
 }
 
 let started = false
-export const initNodelyTurnstile = () => {
+export const initNodelyAuth = () => {
   if (!sitekey || started || typeof document === 'undefined') return
   started = true
   const script = document.createElement('script')
@@ -58,7 +62,7 @@ export const initNodelyTurnstile = () => {
   script.async = true
   script.dataset.sitekey = sitekey
   script.onload = () => {
-    const api = window.nodelyTurnstile
+    const api = window.nodelyAuth
     if (!api) return
     // Called with every new token, or null when none could be had; replays a token already held
     api.onToken((token) => {
