@@ -1,9 +1,12 @@
-// Nodely edge Turnstile session token (contract: nodely-portal B063).
+// Nodely API JWT from the edge Turnstile exchange (contract: nodely-portal B063).
+// Sent as X-AND-Token, which the edges already allow in CORS.
 // Off unless VITE_NODELY_TURNSTILE_SITEKEY is set. The token lives in memory only.
 
 type NodelyTurnstile = {
   ready: () => Promise<unknown>
   onToken: (fn: (token: string | undefined | null) => void) => void
+  // Not in every snippet version yet: a promise of a fresh token
+  renew?: () => Promise<string | null | undefined>
 }
 
 declare global {
@@ -12,7 +15,7 @@ declare global {
   }
 }
 
-export const nodelyTurnstileHeader = 'X-Nodely-Turnstile'
+export const nodelyTurnstileHeader = 'X-AND-Token'
 const snippetUrl = import.meta.env.VITE_NODELY_TURNSTILE_SNIPPET_URL || 'https://portal.nodely.io/turnstile/v1/nodely-turnstile.js'
 const sitekey = import.meta.env.VITE_NODELY_TURNSTILE_SITEKEY
 const hostSuffixes = (import.meta.env.VITE_NODELY_TURNSTILE_HOSTS || '.nodely.io')
@@ -25,6 +28,18 @@ let currentToken: string | undefined
 export const isNodelyTurnstileEnabled = () => !!sitekey
 
 export const getNodelyTurnstileToken = () => currentToken
+
+// Fresh token after an edge 401; false when the snippet can't renew
+export const renewNodelyTurnstileToken = async () => {
+  const renew = typeof window !== 'undefined' ? window.nodelyTurnstile?.renew : undefined
+  if (!renew) return false
+  try {
+    currentToken = (await renew()) || undefined
+  } catch {
+    currentToken = undefined
+  }
+  return !!currentToken
+}
 
 export const isNodelyTurnstileHost = (server: string) => {
   try {

@@ -1,23 +1,42 @@
 import { AlgoHttpClientWithRetry } from '@algorandfoundation/algokit-utils/types/algo-http-client-with-retry'
-import type { Query } from 'algosdk/client'
-import { getNodelyTurnstileToken, nodelyTurnstileHeader } from '.'
+import type { BaseHTTPClientResponse, Query } from 'algosdk/client'
+import { getNodelyTurnstileToken, nodelyTurnstileHeader, renewNodelyTurnstileToken } from '.'
 
-// Adds the current Nodely Turnstile token to every request, so clients never need rebuilding on renewal
+// The edge marks token rejections with an X-Nodely-*-Error header (final name pending in B063)
+const isTokenRejection = (error: unknown) => {
+  const response = (error as { response?: { status?: number; headers?: Record<string, string> } })?.response
+  // algosdk's formatFetchResponseHeaders swaps names and values, so look at both
+  const names = Object.entries(response?.headers ?? {}).flat()
+  return response?.status === 401 && names.some((h) => /^x-nodely-[a-z-]*error$/i.test(h))
+}
+
+// Adds the current Nodely API JWT to every request, so clients never need rebuilding on renewal.
+// On an edge 401 for the token it renews once and retries.
 export class NodelyTurnstileHttpClient extends AlgoHttpClientWithRetry {
   private withToken(requestHeaders?: Record<string, string>) {
     const jwt = getNodelyTurnstileToken()
     return jwt ? { ...(requestHeaders ?? {}), [nodelyTurnstileHeader]: jwt } : requestHeaders
   }
 
+  private async send(call: (headers?: Record<string, string>) => Promise<BaseHTTPClientResponse>, requestHeaders?: Record<string, string>) {
+    const sentToken = getNodelyTurnstileToken()
+    try {
+      return await call(this.withToken(requestHeaders))
+    } catch (error) {
+      if (!sentToken || !isTokenRejection(error) || !(await renewNodelyTurnstileToken())) throw error
+      return call(this.withToken(requestHeaders))
+    }
+  }
+
   get(relativePath: string, query?: Query<string>, requestHeaders?: Record<string, string>) {
-    return super.get(relativePath, query, this.withToken(requestHeaders))
+    return this.send((h) => super.get(relativePath, query, h), requestHeaders)
   }
 
   post(relativePath: string, data: Uint8Array, query?: Query<string>, requestHeaders?: Record<string, string>) {
-    return super.post(relativePath, data, query, this.withToken(requestHeaders))
+    return this.send((h) => super.post(relativePath, data, query, h), requestHeaders)
   }
 
   delete(relativePath: string, data: Uint8Array, query?: Query<string>, requestHeaders?: Record<string, string>) {
-    return super.delete(relativePath, data, query, this.withToken(requestHeaders))
+    return this.send((h) => super.delete(relativePath, data, query, h), requestHeaders)
   }
 }
