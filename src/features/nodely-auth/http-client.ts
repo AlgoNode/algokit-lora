@@ -1,6 +1,6 @@
 import { AlgoHttpClientWithRetry } from '@algorandfoundation/algokit-utils/types/algo-http-client-with-retry'
 import type { BaseHTTPClientResponse, Query } from 'algosdk/client'
-import { getNodelyAuthToken, renewNodelyAuthToken, waitForFirstNodelyAuthToken } from '.'
+import { awaitNodelyAuthToken, getNodelyAuthToken, renewNodelyAuthToken, waitForFirstNodelyAuthToken } from '.'
 
 export const algodTokenHeader = 'X-Algo-API-Token'
 export const indexerTokenHeader = 'X-Indexer-API-Token'
@@ -14,7 +14,9 @@ const isTokenRejection = (error: unknown) => {
 }
 
 // Sends the current Nodely API JWT as the SDK token (read per request, so clients never need rebuilding
-// on renewal); no token header at all when there is none. On an edge 401 for the token it renews once and retries.
+// on renewal); no token header at all when there is none. On an edge 401 for the token it retries once: with a
+// renewed token if one was sent, else with the first token once the check finishes (a call that outran the first
+// mint in required mode).
 export class NodelyAuthHttpClient extends AlgoHttpClientWithRetry {
   constructor(
     private readonly tokenHeaderName: string,
@@ -35,7 +37,9 @@ export class NodelyAuthHttpClient extends AlgoHttpClientWithRetry {
     try {
       return await call(this.withToken(requestHeaders))
     } catch (error) {
-      if (!sentToken || !isTokenRejection(error) || !(await renewNodelyAuthToken())) throw error
+      if (!isTokenRejection(error)) throw error
+      const retry = sentToken ? await renewNodelyAuthToken() : await awaitNodelyAuthToken()
+      if (!retry) throw error
       return call(this.withToken(requestHeaders))
     }
   }

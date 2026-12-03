@@ -52,6 +52,19 @@ export const waitForFirstNodelyAuthToken = async () => {
   settleFirst()
 }
 
+// After an edge 401 on a call sent before any token existed: wait (bounded) for the snippet's first token
+export const lateTokenWaitMs = 10000
+export const awaitNodelyAuthToken = async () => {
+  if (currentToken) return true
+  const api = typeof window !== 'undefined' ? window.nodelyAuth : undefined
+  if (!started || !api) return false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([api.ready(), new Promise<void>((resolve) => (timer = setTimeout(resolve, lateTokenWaitMs)))])
+  clearTimeout(timer)
+  currentToken = api.token() || currentToken
+  return !!currentToken
+}
+
 // Fresh token after an edge 401; false when the snippet can't renew
 export const renewNodelyAuthToken = async () => {
   const api = typeof window !== 'undefined' ? window.nodelyAuth : undefined

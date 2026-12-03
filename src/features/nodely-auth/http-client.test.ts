@@ -89,6 +89,31 @@ describe('nodely auth first token wait', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('retries a call that outran the first mint once the token arrives', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fetchMock
+      .mockResolvedValueOnce(new Response('{}', { status: 401, headers: { 'X-Nodely-Token-Error': 'missing' } }))
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+    const { client, deliver, auth } = await loadPending()
+    let late: string | null = null
+    window.nodelyAuth!.ready = () =>
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          late = 'jwt-late'
+          deliver(late)
+          resolve()
+        }, 500)
+      )
+    window.nodelyAuth!.token = () => late
+    const call = client.get('/v2/status')
+    await vi.advanceTimersByTimeAsync(auth.firstTokenWaitMs)
+    await vi.advanceTimersByTimeAsync(500)
+    await call
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(headersOf(0)['X-Algo-API-Token']).toBeUndefined()
+    expect(headersOf(1)['X-Algo-API-Token']).toBe('jwt-late')
+  })
+
   it('does not wait when the snippet fails to load', async () => {
     const { client } = await loadPending('error')
     await client.get('/v2/status')
