@@ -26,10 +26,31 @@ const hostSuffixes = (import.meta.env.VITE_NODELY_AUTH_HOSTS || '.4160.nodely.io
   .filter(Boolean)
 
 let currentToken: string | undefined
+let started = false
+
+// First token attempt of the page: requests wait for it once, at most firstTokenWaitMs, so the first
+// calls carry a token (required mode) without a blocked or interactive check slowing every call.
+export const firstTokenWaitMs = 3000
+let firstSettled = false
+let settleFirst: () => void = () => {}
+const firstAttempt = new Promise<void>((resolve) => {
+  settleFirst = () => {
+    firstSettled = true
+    resolve()
+  }
+})
 
 export const isNodelyAuthEnabled = () => !!sitekey
 
 export const getNodelyAuthToken = () => currentToken
+
+export const waitForFirstNodelyAuthToken = async () => {
+  if (!started || firstSettled) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([firstAttempt, new Promise<void>((resolve) => (timer = setTimeout(resolve, firstTokenWaitMs)))])
+  clearTimeout(timer)
+  settleFirst()
+}
 
 // Fresh token after an edge 401; false when the snippet can't renew
 export const renewNodelyAuthToken = async () => {
@@ -53,7 +74,6 @@ export const isNodelyAuthHost = (server: string) => {
   }
 }
 
-let started = false
 export const initNodelyAuth = () => {
   if (!sitekey || started || typeof document === 'undefined') return
   started = true
@@ -63,15 +83,16 @@ export const initNodelyAuth = () => {
   script.dataset.sitekey = sitekey
   script.onload = () => {
     const api = window.nodelyAuth
-    if (!api) return
+    if (!api) return settleFirst()
     // Called with every new token, or null when none could be had; replays a token already held
     api.onToken((token) => {
       currentToken = token || undefined
+      settleFirst()
     })
-    // ready() never rejects; nothing to do with its result beyond letting the snippet start
-    void api.ready()
+    // ready() never rejects: it settles with a token or "none for now"
+    void api.ready().then(settleFirst, settleFirst)
   }
   // Snippet blocked or down: keep today's referer-only behaviour
-  script.onerror = () => {}
+  script.onerror = () => settleFirst()
   document.head.appendChild(script)
 }

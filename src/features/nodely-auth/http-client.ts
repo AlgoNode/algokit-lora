@@ -1,6 +1,6 @@
 import { AlgoHttpClientWithRetry } from '@algorandfoundation/algokit-utils/types/algo-http-client-with-retry'
 import type { BaseHTTPClientResponse, Query } from 'algosdk/client'
-import { getNodelyAuthToken, renewNodelyAuthToken } from '.'
+import { getNodelyAuthToken, renewNodelyAuthToken, waitForFirstNodelyAuthToken } from '.'
 
 export const algodTokenHeader = 'X-Algo-API-Token'
 export const indexerTokenHeader = 'X-Indexer-API-Token'
@@ -30,6 +30,7 @@ export class NodelyAuthHttpClient extends AlgoHttpClientWithRetry {
   }
 
   private async send(call: (headers?: Record<string, string>) => Promise<BaseHTTPClientResponse>, requestHeaders?: Record<string, string>) {
+    await waitForFirstNodelyAuthToken()
     const sentToken = getNodelyAuthToken()
     try {
       return await call(this.withToken(requestHeaders))

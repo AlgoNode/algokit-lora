@@ -25,6 +25,78 @@ const load = async (sitekey: string | undefined, token: string | null, renewed?:
   return { NodelyAuthHttpClient, usesNodelyAuth, script }
 }
 
+// Loads the modules with a snippet whose first token comes later (or never), driven by the test
+const loadPending = async (scriptEvent: 'load' | 'error' = 'load') => {
+  vi.stubEnv('VITE_NODELY_AUTH_SITEKEY', 'site-key')
+  vi.resetModules()
+  const auth = await import('.')
+  let deliver: (t: string | null) => void = () => {}
+  window.nodelyAuth = {
+    ready: () => new Promise<void>(() => {}),
+    token: () => null,
+    onToken: (fn: (t: string | null) => void) => {
+      deliver = fn
+      return () => {}
+    },
+  } as unknown as NodelyAuth
+  // Keep the script out of the DOM so happy-dom's own load error can't settle the wait
+  const append = vi.spyOn(document.head, 'appendChild').mockImplementation((n) => n)
+  auth.initNodelyAuth()
+  const script = append.mock.calls[0]?.[0] as HTMLScriptElement | undefined
+  append.mockRestore()
+  if (scriptEvent === 'load') script?.onload?.(new Event('load'))
+  else script?.onerror?.(new Event('error'))
+  const { NodelyAuthHttpClient } = await import('./http-client')
+  return { client: new NodelyAuthHttpClient('X-Algo-API-Token', server, 443), deliver: (t: string | null) => deliver(t), auth }
+}
+
+describe('nodely auth first token wait', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  const headersOf = (i: number) => fetchMock.mock.calls[i][1].headers as Record<string, string>
+
+  beforeEach(() => {
+    fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response('{}', { status: 200 })))
+    vi.stubGlobal('fetch', fetchMock)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    document.head.querySelectorAll('script[data-sitekey]').forEach((s) => s.remove())
+    delete window.nodelyAuth
+  })
+
+  it('holds the first calls until the first token arrives', async () => {
+    const { client, deliver } = await loadPending()
+    const pending = client.get('/v2/status')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(fetchMock).not.toHaveBeenCalled()
+    deliver('jwt-late')
+    await pending
+    expect(headersOf(0)['X-Algo-API-Token']).toBe('jwt-late')
+  })
+
+  it('gives up after the cap once, then never waits again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { client, auth } = await loadPending()
+    const first = client.get('/v2/status')
+    await vi.advanceTimersByTimeAsync(auth.firstTokenWaitMs - 1)
+    expect(fetchMock).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await first
+    expect(headersOf(0)['X-Algo-API-Token']).toBeUndefined()
+    await client.get('/v2/status')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not wait when the snippet fails to load', async () => {
+    const { client } = await loadPending('error')
+    await client.get('/v2/status')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(headersOf(0)['X-Algo-API-Token']).toBeUndefined()
+  })
+})
+
 describe('nodely auth wiring', () => {
   let fetchMock: ReturnType<typeof vi.fn>
   const sentHeaders = () => fetchMock.mock.calls[0][1].headers as Record<string, string>
