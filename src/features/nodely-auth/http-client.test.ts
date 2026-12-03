@@ -83,7 +83,8 @@ describe('nodely auth wiring', () => {
     expect(usesNodelyAuth({ server, token: '' })).toBe(true)
     expect(usesNodelyAuth({ server, token: 'secret' })).toBe(false)
     expect(usesNodelyAuth({ server, token: { 'X-Algo-API-Token': 'x' } })).toBe(false)
-    expect(usesNodelyAuth({ server: 'https://mainnet-api.algonode.cloud' })).toBe(false)
+    expect(usesNodelyAuth({ server: 'https://mainnet-api.algonode.cloud' })).toBe(true)
+    expect(usesNodelyAuth({ server: 'https://node-rpc.poc.arxnetwork.com/' })).toBe(false)
   })
 
   it('is off and loads nothing when the sitekey is unset', async () => {

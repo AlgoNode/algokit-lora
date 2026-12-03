@@ -20,7 +20,7 @@ declare global {
 
 const snippetUrl = import.meta.env.VITE_NODELY_AUTH_SNIPPET_URL || 'https://portal.nodely.io/auth/v1/nodely-auth.js'
 const sitekey = import.meta.env.VITE_NODELY_AUTH_SITEKEY
-const hostSuffixes = (import.meta.env.VITE_NODELY_AUTH_HOSTS || '.nodely.io')
+const hostSuffixes = (import.meta.env.VITE_NODELY_AUTH_HOSTS || '.4160.nodely.io,.4160.nodely.dev,.algonode.cloud')
   .split(',')
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean)
