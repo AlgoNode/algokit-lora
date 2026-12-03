@@ -6,6 +6,17 @@ interface ImportMetaEnv {
   readonly VITE_DISPENSER_AUTH0_AUDIENCE: string
   readonly VITE_TESTNET_DISPENSER_API_URL: string
   readonly VITE_TESTNET_DISPENSER_ADDRESS: string
+  readonly VITE_CUSTOM_NETWORK_NAME?: string
+  readonly VITE_CUSTOM_NETWORK_ID?: string
+  readonly VITE_CUSTOM_NETWORK_FEE_SINK_ADDRESS?: string
+  readonly VITE_CUSTOM_NETWORK_ALGOD_URL?: string
+  readonly VITE_CUSTOM_NETWORK_ALGOD_TOKEN?: string
+  readonly VITE_CUSTOM_NETWORK_INDEXER_URL?: string
+  readonly VITE_CUSTOM_NETWORK_INDEXER_TOKEN?: string
+  readonly VITE_DEFAULT_NETWORK_ID?: string
+  readonly VITE_NODELY_AUTH_SITEKEY?: string
+  readonly VITE_NODELY_AUTH_SNIPPET_URL?: string
+  readonly VITE_NODELY_AUTH_HOSTS?: string
 }
 
 interface ImportMeta {
